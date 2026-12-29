@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/github.css";
+
+html, body {
+  height: 100%;
+}
+
+/* Dark scrollbars for editor pane */
+.dark-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.dark-scroll::-webkit-scrollbar-track { background: transparent; }
+.dark-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+.dark-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* Textarea caret and selection in dark mode */
+textarea.dark-editor::selection {
+  background: rgba(99, 102, 241, 0.3);
+}
+
+/* Smooth select appearance */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+}
