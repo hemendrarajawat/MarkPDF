@@ -1,0 +1,200 @@
+/* Default PDF stylesheet — override via the Custom CSS panel */
+:root {
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --color-text: #1a1a2e;
+  --color-heading: #0f172a;
+  --color-muted: #64748b;
+  --color-border: #e2e8f0;
+  --color-bg-subtle: #f8fafc;
+  --color-accent: #4f46e5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  /* No padding — Puppeteer margin param controls page whitespace */
+}
+
+/* ── Headings ── */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--color-heading);
+  margin-top: 1.75em;
+  margin-bottom: 0.6em;
+}
+
+h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
+
+h1 {
+  font-size: 2.1em;
+  border-bottom: 2px solid var(--color-border);
+  padding-bottom: 0.35em;
+}
+
+h2 {
+  font-size: 1.55em;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.25em;
+}
+
+h3 { font-size: 1.3em; }
+h4 { font-size: 1.1em; }
+h5, h6 { font-size: 1em; color: #374151; }
+
+/* ── Paragraphs & inline ── */
+p { margin: 0.85em 0; }
+
+a { color: var(--color-accent); text-decoration: underline; }
+
+strong { font-weight: 700; }
+em { font-style: italic; }
+del { text-decoration: line-through; color: var(--color-muted); }
+
+/* ── Code ── */
+pre {
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 18px 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875em;
+  line-height: 1.65;
+  margin: 1.5em 0;
+  page-break-inside: avoid;
+}
+
+code {
+  font-family: 'Roboto Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+  font-size: 0.875em;
+  background: #f1f5f9;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0.15em 0.45em;
+  color: #be185d;
+}
+
+pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* ── Blockquote ── */
+blockquote {
+  border-left: 4px solid var(--color-accent);
+  margin: 1.25em 0;
+  padding: 0.6em 1.25em;
+  color: var(--color-muted);
+  background: #f8f7ff;
+  border-radius: 0 8px 8px 0;
+  page-break-inside: avoid;
+}
+
+blockquote p { margin: 0; }
+
+/* ── Tables ── */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.5em 0;
+  font-size: 0.95em;
+  border: 1px solid var(--color-border);
+  /* Allow tables to split across pages */
+  page-break-inside: auto;
+}
+
+/* Repeat header row on each page */
+thead { display: table-header-group; }
+tbody { display: table-row-group; }
+
+/* Keep each row on one page */
+tr { page-break-inside: avoid; page-break-after: auto; }
+
+th, td {
+  border: 1px solid var(--color-border);
+  padding: 10px 16px;
+  text-align: left;
+}
+
+th {
+  background: var(--color-bg-subtle);
+  font-weight: 600;
+  color: #1e293b;
+  font-size: 0.9em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+tr:nth-child(even) { background: var(--color-bg-subtle); }
+
+/* ── Lists ── */
+ul, ol { padding-left: 1.75em; margin: 0.6em 0; }
+li { margin: 0.35em 0; }
+ul > li { list-style-type: disc; }
+ol > li { list-style-type: decimal; }
+li input[type="checkbox"] { margin-right: 0.5em; }
+
+/* ── Misc ── */
+hr {
+  border: none;
+  border-top: 2px solid var(--color-border);
+  margin: 2.5em 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.mermaid {
+  text-align: center;
+  margin: 1.75em 0;
+  page-break-inside: avoid;
+}
+
+.mermaid svg { max-width: 100%; height: auto; }
+
+.katex-display {
+  margin: 1.5em 0;
+  overflow-x: auto;
+  padding: 0.4em 0;
+}
+
+/* ── Code line numbers ── */
+pre.line-numbers .code-line {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* Hanging indent: wrapped lines start after the line-number gutter (3.8em) */
+  padding-left: 3.8em;
+  text-indent: -3.8em;
+}
+pre.line-numbers .line-num {
+  display: inline-block;
+  min-width: 2.2em;
+  text-align: right;
+  padding-right: 0.8em;
+  margin-right: 0.8em;
+  color: #94a3b8;
+  font-size: inherit;
+  line-height: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  border-right: 1px solid #d1d5db;
+  font-style: normal;
+}
+
+/* ── Page break hints ── */
+h1, h2, h3 { page-break-after: avoid; }

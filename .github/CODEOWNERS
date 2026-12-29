@@ -1,0 +1,14 @@
+# CODEOWNERS
+# Each line maps a file pattern to one or more owners.
+# Owners are automatically requested for review on any PR that touches matching files.
+
+# Global fallback — all files
+* @hemendrarajawat
+
+# Core PDF pipeline
+/app/api/           @hemendrarajawat
+/lib/pdf-html.ts    @hemendrarajawat
+/lib/markdown.ts    @hemendrarajawat
+
+# GitHub config and CI
+/.github/           @hemendrarajawat
