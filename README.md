@@ -2,6 +2,7 @@
 
 **A self-hosted Markdown → PDF converter with live preview**
 
+[![Deploy](https://github.com/hemendrarajawat/MarkPDF/actions/workflows/deploy.yml/badge.svg)](https://github.com/hemendrarajawat/MarkPDF/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)](https://www.typescriptlang.org)
