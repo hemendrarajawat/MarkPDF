@@ -2,9 +2,22 @@
 
 ## Project Overview
 
-**MarkPDF** is a self-hosted, browser-based Markdown → PDF converter. It is a Next.js 15 App Router application with no database, no authentication, and no external data transfer at export time. The only network calls during PDF generation are Google Fonts requests inside Puppeteer.
+**MarkPDF** is a self-hosted, browser-based Markdown → PDF converter. It is a Next.js 16 App Router application with no database, no authentication, and no external data transfer at export time. The only network calls during PDF generation are Google Fonts requests inside Puppeteer (unless blocked or overridden).
 
-**Stack:** Next.js 15, React 19, TypeScript 5, Tailwind CSS v4, Puppeteer, unified/remark/rehype pipeline, highlight.js, KaTeX, Mermaid.
+**Stack:** Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Puppeteer, unified/remark/rehype pipeline, highlight.js, KaTeX, Mermaid, Node.js 22 (Docker & CI).
+
+---
+
+## Development & Verification Commands
+
+- `npm run dev` — start the Next.js development server (`http://localhost:3000`)
+- `npm run build` — build the production Next.js bundle
+- `npm run start` — run the production server
+- `npm run lint` — run ESLint (`eslint .`)
+- `npm run typecheck` — run TypeScript type-checking (`tsc --noEmit`)
+- `docker compose up --build` — build and run the containerized app on port `${PORT:-3000}`
+
+CI (`.github/workflows/ci.yml`) runs on Node.js 22 with `PUPPETEER_SKIP_DOWNLOAD=true`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm audit --omit=dev --audit-level=high`, tracked-secret/artifact checks, and a Docker build check.
 
 ---
 
@@ -12,10 +25,16 @@
 
 ### PDF Generation (server-side)
 
-- **Entry point:** `app/api/generate-pdf/route.ts` — a Next.js Route Handler (`POST`). It receives `{ markdown, font, customCss, paperSize, margin, showLineNumbers }` as JSON, renders to PDF bytes via Puppeteer, and streams the response with `Content-Type: application/pdf`.
-- **HTML builder:** `lib/pdf-html.ts` assembles the full self-contained HTML document that Puppeteer loads. KaTeX CSS font paths are rewritten from relative `url(fonts/...)` to absolute `file://` paths because `page.setContent()` has no base URL and fonts would otherwise fail to load.
-- **Markdown pipeline:** `lib/markdown.ts` runs: `remark-parse → remark-gfm → remark-math → remark-rehype → rehype-raw → rehype-highlight → rehype-katex → rehype-stringify`. The result is an HTML string passed to `buildHtmlDocument`.
-- **Puppeteer config:** Puppeteer is declared in `serverExternalPackages` in `next.config.ts`. **Do not remove this.** It prevents Next.js from bundling Puppeteer, which would break it.
+- **Entry point:** `app/api/generate-pdf/route.ts` — Next.js Route Handler (`POST`, Node.js runtime). Accepts `{ markdown, font, customCss, paperSize, margin, showLineNumbers }` as JSON, enforces input size limits (`MAX_MARKDOWN_LENGTH = 2_000_000`, `MAX_CSS_LENGTH = 100_000`) and concurrency (`MAX_CONCURRENT_PDFS = 3`, returning `429` with `Retry-After: 5`), and returns `Content-Type: application/pdf`.
+- **Paper sizes:** Puppeteer formats (`A3`, `A4`, `A5`, `Letter`, `Legal`, `Tabloid`) plus custom dimensions for `Executive` (`7.25in × 10.5in`).
+- **Puppeteer & SSRF protection:** Launches Chromium using `process.env.PUPPETEER_EXECUTABLE_PATH || undefined` with `--no-sandbox`, `--disable-setuid-sandbox`, and `--disable-dev-shm-usage`. Uses `page.setRequestInterception(true)` (`isAllowedPuppeteerUrl`) to allow only `about:blank`, `data:`, KaTeX font files under `katex/dist/fonts/`, and public `https:` URLs (explicitly allowing `fonts.googleapis.com` and `fonts.gstatic.com`, while blocking private/loopback/link-local IPs and `.localhost`/`.local`/`.internal` hosts).
+- **HTML builder:** `lib/pdf-html.ts` (`buildHtmlDocument`) assembles the self-contained HTML document for Puppeteer. It rewrites KaTeX CSS relative `url(fonts/...)` paths to `file://` paths (since `page.setContent()` has no base URL), transforms Mermaid blocks via `transformMermaid`, and strips dangerous constructs (`<`, `@import`, unsafe `url(...)` schemes, `expression()`) from user CSS via `sanitizeCustomCss`.
+- **Markdown pipeline:** `lib/markdown.ts` runs: `remark-parse → remark-gfm → remark-math → remark-rehype (allowDangerousHtml: true) → rehype-raw → rehypeSanitizeHtml → rehype-highlight (plainText: ["mermaid"]) → rehype-katex → rehype-stringify`. `rehypeSanitizeHtml` strips dangerous tags (`script`, `style`, `iframe`, `svg`, `math`, form controls, etc.), `on*` handlers, unsafe URLs, and unsafe inline styles.
+- **Next.js config:** `next.config.ts` declares `serverExternalPackages: ["puppeteer"]` (preventing bundling), sets `poweredByHeader: false`, and applies response security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`).
+
+### Health Check
+
+- `app/api/health/route.ts` (`GET`) returns `{ status: "ok", timestamp }` with `Cache-Control: no-store`. Used by Docker `HEALTHCHECK` and `docker-compose.yml`.
 
 ### Fonts
 
@@ -23,12 +42,13 @@ All font definitions live in `lib/fonts.ts`. Each entry has a `name`, a Google F
 
 ### Markdown → Preview (client-side)
 
-- `lib/preview-styles.ts` exports a CSS string that is injected into the preview iframe/div via a `<style>` tag. It mirrors the PDF base styles so the preview looks like the output.
-- `components/Preview.tsx` receives the Markdown string, runs it through the same unified pipeline (called on the client), sets the HTML via `innerHTML`, then dynamically imports `mermaid` and calls `mermaid.run()` to render any diagram blocks.
+- `lib/preview-styles.ts` exports `getPreviewStyles(font, customCss)`, which `components/Preview.tsx` injects into `<style id="markpdf-preview-styles">` in `document.head` (scoped to `.preview-content`) so the live preview matches PDF output.
+- `components/Preview.tsx` runs `markdownToHtml` on the client, sets `innerHTML`, renders Mermaid diagrams, supports continuous and paginated preview modes with scroll sync, and optionally applies code line numbers.
 
 ### Mermaid
 
-Mermaid is **always rendered client-side**. `rehype-highlight` tags `mermaid` code blocks with the class `language-mermaid`; `lib/pdf-html.ts`'s `transformMermaid` function rewrites those `<pre><code>` blocks to `<div class="mermaid">` before Puppeteer loads the page, so Mermaid's browser-side renderer picks them up.
+- **Preview (client):** `components/Preview.tsx` dynamically imports `mermaid`, rewrites `code.language-mermaid` `<pre>` blocks into `<div class="mermaid">`, and calls `mermaid.run()` with `securityLevel: "strict"`.
+- **PDF export (server-side Chromium):** `lib/pdf-html.ts`'s `transformMermaid` converts `<pre><code class="...language-mermaid...">` blocks to `<div class="mermaid">`, and `app/api/generate-pdf/route.ts` injects `node_modules/mermaid/dist/mermaid.min.js` into the Puppeteer page via `page.addScriptTag` and runs `mermaid.run()` before calling `page.pdf()`.
 
 ### Theme
 
@@ -46,21 +66,40 @@ Undo/redo operates by moving `historyIdx`. History is capped at 200 entries per 
 
 ---
 
-## Component Map
+## Docker & Deployment
+
+- **`Dockerfile`:** Multi-stage build on `node:22-bookworm-slim` (`builder` → `runner`).
+  - Both stages set `PUPPETEER_SKIP_DOWNLOAD=true` and `NEXT_TELEMETRY_DISABLED=1`.
+  - `builder` runs `npm ci` and `npm run build`, then runs `npm prune --omit=dev` while explicitly preserving `node_modules/typescript` (required at runtime by Next.js to load `next.config.ts`).
+  - `runner` installs system `chromium`, `fonts-liberation`, `fonts-noto-color-emoji`, and `ca-certificates`, sets `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`, `PORT=3000`, `HOSTNAME=0.0.0.0`, copies `package.json`, `next.config.ts`, `node_modules`, `.next`, `public`, and `styles`, runs as non-root `USER node`, and configures `HEALTHCHECK` against `http://127.0.0.1:3000/api/health`.
+- **`docker-compose.yml`:** Builds from `Dockerfile`, enables `init: true` (essential for reaping Chromium zombie processes), sets `restart: unless-stopped`, maps `${PORT:-3000}:3000`, sets `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`, enforces a `1536M` memory limit, and checks `/api/health`.
+- **`.env.example`:** Documents optional runtime variables (`PORT`, `NODE_ENV`, `PUPPETEER_EXECUTABLE_PATH`).
+- **`.dockerignore`:** Excludes `.git`, `.github`, `.next`, `node_modules`, `docs`, `.env*`, `start.sh`/`start.bat`, and repo markdown docs. If you add new runtime assets outside `app/`, `components/`, `lib/`, `public/`, or `styles/`, ensure they are copied into the `runner` stage of `Dockerfile`.
+- **CD (`.github/workflows/deploy.yml`):** On pushes to `main` or `v*.*.*` tags, validates lint/typecheck/build and publishes the container image to `ghcr.io` (with optional `DEPLOY_WEBHOOK_URL` trigger).
+
+---
+
+## Component & File Map
 
 | File | Responsibility |
 |---|---|
-| `app/page.tsx` | Root page; owns all tab, font, paper, theme state |
+| `app/page.tsx` | Root page; owns all tab, font, paper, margin, line-numbers, and theme state |
+| `app/layout.tsx` | Root layout, metadata, and KaTeX stylesheet import |
+| `app/api/generate-pdf/route.ts` | Puppeteer PDF generation endpoint (`POST`) |
+| `app/api/health/route.ts` | Container/server healthcheck endpoint (`GET`) |
 | `components/Toolbar.tsx` | Top bar: brand, settings chips, theme toggle, Export PDF button |
 | `components/Editor.tsx` | Textarea-based Markdown editor; exposes `scrollTo(pct)` via `useImperativeHandle` |
 | `components/Preview.tsx` | Live HTML preview; runs unified pipeline + Mermaid; exposes `scrollTo(pct)` |
-| `components/SettingsModal.tsx` | Font picker, paper size, margins, custom CSS editor |
+| `components/SettingsModal.tsx` | Font picker, paper size, margins, line numbers, custom CSS editor |
 | `lib/fonts.ts` | All font data and lookup helpers |
-| `lib/markdown.ts` | unified pipeline (Markdown → HTML string) |
-| `lib/pdf-html.ts` | Assembles the full HTML document for Puppeteer |
-| `lib/preview-styles.ts` | CSS for the browser preview panel |
+| `lib/markdown.ts` | unified pipeline with HTML sanitization (Markdown → HTML string) |
+| `lib/pdf-html.ts` | Builds full self-contained HTML document for Puppeteer |
+| `lib/preview-styles.ts` | CSS generator for the browser preview panel |
+| `styles/globals.css` | Tailwind v4 base styles |
 | `styles/pdf-base.css` | Base typography and layout for PDF output |
-| `app/api/generate-pdf/route.ts` | Puppeteer PDF generation endpoint |
+| `next.config.ts` | Next.js config (`serverExternalPackages`, security headers) |
+| `Dockerfile` / `docker-compose.yml` | Container build, system Chromium runtime, and Compose service definition |
+| `.env.example` / `.dockerignore` | Runtime env documentation and Docker build context exclusions |
 
 ---
 
@@ -78,4 +117,7 @@ Undo/redo operates by moving `historyIdx`. History is capped at 200 entries per 
 - **Do NOT add authentication, remote storage, or a database.** MarkPDF is intentionally stateless and self-contained.
 - **Do NOT remove `serverExternalPackages: ["puppeteer"]` from `next.config.ts`.** Puppeteer must not be bundled.
 - **Do NOT move font definitions out of `lib/fonts.ts`** or hardcode Google Fonts URLs elsewhere.
-- **Do NOT use the Edge runtime** (`export const runtime = 'edge'`) on the PDF route. Puppeteer requires the Node.js runtime.
+- **Do NOT use the Edge runtime** (`export const runtime = 'edge'`) on `/api/generate-pdf`. Puppeteer requires the Node.js runtime.
+- **Do NOT weaken sanitization or SSRF controls** in `lib/markdown.ts`, `lib/pdf-html.ts`, or `app/api/generate-pdf/route.ts` (`isAllowedPuppeteerUrl`).
+- **Do NOT break Docker runtime assumptions:** keep `PUPPETEER_EXECUTABLE_PATH` support in `route.ts`, preserve `node_modules/typescript` in `Dockerfile` (needed for `next.config.ts`), keep `init: true` in `docker-compose.yml`, and keep `/api/health` responding `200 OK`.
+- **Do NOT commit `.env*` files, `.next/`, `node_modules/`, or `*.tsbuildinfo`** (enforced by CI).
