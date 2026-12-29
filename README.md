@@ -36,7 +36,7 @@ MarkPDF is a self-hosted web application that converts Markdown to high-quality 
 ![MarkPDF empty state with drop zone on the left and live preview placeholder on the right](docs/screenshots/empty-state.png)
 
 ### Settings — typography, page layout, and custom CSS
-![MarkPDF settings modal showing font picker, paper size, margin, and custom CSS editor](docs/screenshots/settings.png)
+<img width=450 src="docs/screenshots/settings.png" title="MarkPDF settings modal showing font picker, paper size, margin, and custom CSS editor"/>
 
 ### Sample PDF output
 > See [`docs/sample_output.pdf`](docs/sample_output.pdf) for a real exported PDF — includes syntax-highlighted code, KaTeX math, a Mermaid flowchart, a GFM table, and a task list.
